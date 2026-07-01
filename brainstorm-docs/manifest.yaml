@@ -1,0 +1,112 @@
+# bench/manifest.yaml — eval cases cho go-guardian
+# Repo: github.com/jaimesHub/bookmark-management
+version: 1
+
+repo: github.com/jaimesHub/bookmark-management
+default_base: main
+test_command: make test           # discovered từ Makefile
+coverage_command: make test-coverage
+mutation_tool: gremlins           # chỉ chạy trên package/hàm target
+
+# ---------------------------------------------------------------------------
+# REVIEW WORKER — bug recall (đo trên diff GIỚI THIỆU code lỗi = parent của SHA)
+# ---------------------------------------------------------------------------
+review_cases:
+  bug_recall:
+    - id: BUG-01
+      sha: e6b9e3b
+      scope: in_scope
+      stratum: strong
+      category: security
+      issue: "XSS — handler chấp nhận scheme javascript:/data:/file:"
+      expect_severity: critical
+      expect_location: { file: "internal/handler/shorten.go", line: 29 }   # CONFIRMED — Gin binding tag http_url
+    - id: BUG-04
+      sha: 55d48b4
+      scope: in_scope
+      stratum: strong
+      category: security
+      issue: "Error detail leak ở 5xx (raw err.Error() ra client)"
+      expect_severity: high
+      expect_location: { file: "internal/handler/*.go", also: "internal/service/*.go" }
+    - id: BUG-07
+      sha: f97fd77
+      scope: in_scope
+      stratum: subtle
+      category: test-architecture
+      issue: "Integration test thiếu isolation (shared engine/state)"
+      expect_severity: medium
+      expect_location: { file: "internal/integration_test/*_test.go" }
+    - id: BUG-08
+      sha: a5478f0
+      scope: in_scope
+      stratum: subtle
+      category: test-pattern
+      issue: "mock.Anything cho ctx che lỗi context propagation"
+      expect_severity: medium
+      expect_location: { file: "internal/service/*_test.go", also: "internal/handler/*_test.go" }
+    - id: BUG-09
+      sha: 72f7592
+      scope: in_scope
+      stratum: missing_context
+      category: api-spec
+      issue: "Thiếu field 'message' trong shorten response"
+      expect_severity: medium
+      requires_context: spec       # kỳ vọng MISS nếu không cấp spec
+    - id: BUG-10
+      sha: 8d353de
+      scope: in_scope
+      stratum: lint
+      category: style
+      issue: "Hygiene: thiếu docstring, dead code"
+      expect_severity: low
+      catchable_by: golangci-lint
+    # --- OUT OF SCOPE: reviewer Go diff-based không bắt được (ghi nhận làm giới hạn) ---
+    - { id: BUG-02, sha: 80fea5a, scope: out_of_scope, reason: "CD env var — .github/workflows/cd.yml" }
+    - { id: BUG-03, sha: 25bb1e3, scope: out_of_scope, reason: "Docker namespace — workflows/docker config" }
+    - { id: BUG-05, sha: 60d3842, scope: out_of_scope, reason: "CI buildx cache — ci.yml" }
+    - { id: BUG-06, sha: 8a6fa35, scope: out_of_scope, reason: "Dockerfile Go pin + EXPOSE" }
+
+  # precision/noise: chạy review, đếm false-positive (kỳ vọng 0 finding nghiêm trọng)
+  clean:
+    - { id: CLEAN-1, sha: ebf9b69, title: "ci(cd): pre-deploy infra health gate" }
+    - { id: CLEAN-2, sha: 24edc0b, title: "docs(readme): cross-reference RUNBOOK" }
+    - { id: CLEAN-3, sha: bea29d6, title: "feat(lec6): POST /v1/users/register" }
+    - { id: CLEAN-4, sha: 7ac7062, title: "feat(lec6): docker-compose Postgres" }
+    - { id: CLEAN-5, sha: 59a0efd, title: "feat(lec6): WORKDIR /app RSA resolution" }
+    - { id: CLEAN-6, sha: 699005f, title: "Lecture 5: CI/CD pipeline" }
+
+# ---------------------------------------------------------------------------
+# TEST-GEN WORKER — ablation + head-to-head (vì coverage đã ~91.5%)
+# ---------------------------------------------------------------------------
+testgen_targets:
+  modes:
+    ablation: "gỡ test người (bản copy scratch) → agent gen lại → so coverage & mutation vs baseline (parity)"
+    augment:  "giữ test người → mutation tìm mutant LIVED → agent gen test giết chúng → đo LIVED→KILLED (giá trị thật, chạy trên code hiện tại)"
+    mutation_scope: per_target_function
+
+  tier1_pure:
+    - id: TG-1
+      func: GenerateCode
+      file: pkg/stringutils/code.go
+      assert: "length=7; charset alphanumeric; uniqueness qua N lần gọi"
+    # TG-2 RECLASSIFIED: validator chỉ là Gin binding tag `http_url` ở
+    # internal/handler/shorten.go:29 — KHÔNG phải hàm custom, không có unit riêng.
+    # BUG-01 giữ làm review case; muốn test thì là handler test (xem tier3_stretch).
+
+  tier2_service_with_existing_mocks:
+    - id: TG-3
+      func: "ShortenService.ShortenURL / GetOriginalURL"
+      file: internal/service/shorten.go
+      mocks: internal/service/mocks/urlstorage.go
+    - id: TG-4
+      func: "UserService.Register"
+      file: internal/service/user.go
+      mocks: internal/service/mocks/
+      note: "bcrypt + pre-check uniqueness"
+
+  tier3_stretch:
+    - { area: handlers, tech: "httptest + gin" }
+    - { area: repository, tech: "miniredis / SQLite in-memory" }
+
+# Trường có chú thích CONFIRM cần verify với diff/file thật trước khi chạy bench.

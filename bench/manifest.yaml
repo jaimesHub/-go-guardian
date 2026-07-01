@@ -1,0 +1,53 @@
+# bench/manifest.yaml — eval cases cho go-guardian S5 eval harness
+# Format: simple cases cho run_bench.py
+
+repo: github.com/jaimesHub/bookmark-management
+
+cases:
+  - id: BUG-01
+    commit_sha: 1db8b63
+    parent_sha: "1db8b63~1"
+    expected_bugs: ["BUG-01"]
+    file: "internal/handler/shorten.go"
+    line: 36
+    description: "XSS — URL field uses binding:url instead of http_url (line 36), allows javascript:/data:/file: schemes"
+
+  - id: BUG-04
+    commit_sha: 1db8b63
+    parent_sha: "1db8b63~1"
+    expected_bugs: ["BUG-04"]
+    file: "internal/handler/shorten.go"
+    line: 41
+    description: "Error detail leak: handler sends raw err.Error() to client (line 41), exposes internal details"
+
+  - id: BUG-07
+    commit_sha: f97fd77
+    parent_sha: "f97fd77~1"
+    expected_bugs: ["BUG-07"]
+    file: "internal/integration_test"
+    line: 25
+    description: "Integration test thiếu isolation (shared engine/state between test cases)"
+
+  - id: BUG-08
+    commit_sha: a5478f0
+    parent_sha: "a5478f0~1"
+    expected_bugs: ["BUG-08"]
+    file: "internal/service"
+    line: 20
+    description: "mock.Anything cho ctx che lỗi context propagation"
+
+  - id: BUG-09
+    commit_sha: 72f7592
+    parent_sha: "72f7592~1"
+    expected_bugs: ["BUG-09"]
+    file: "internal/handler/shorten.go"
+    line: 70
+    description: "Thiếu field 'message' trong shorten response"
+
+  - id: BUG-10
+    commit_sha: 8d353de
+    parent_sha: "8d353de~1"
+    expected_bugs: ["BUG-10"]
+    file: "internal/handler"
+    line: 40
+    description: "Hygiene: thiếu docstring, dead code"
